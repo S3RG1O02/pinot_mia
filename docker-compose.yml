@@ -1,0 +1,191 @@
+version: '3.3'
+
+services:
+  zookeeper-1:
+    image: zookeeper:latest
+    hostname: zookeeper-1
+    restart: unless-stopped
+    ports:
+      - "2181:2181"
+    environment:
+      ZOO_MY_ID: 1
+      ZOO_PORT: 2181
+      ZOO_SERVERS: server.1=zookeeper-1:2888:3888;2181 server.2=zookeeper-2:2888:3888;2181 server.3=zookeeper-3:2888:3888;2181
+    volumes:
+      - zkData1:/data
+      - zkCatalog1:/catalog
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  zookeeper-2:
+    image: zookeeper:latest
+    hostname: zookeeper-2
+    restart: unless-stopped
+    ports:
+      - "2182:2181"
+    environment:
+      ZOO_MY_ID: 2
+      ZOO_PORT: 2181
+      ZOO_SERVERS: server.1=zookeeper-1:2888:3888;2181 server.2=zookeeper-2:2888:3888;2181 server.3=zookeeper-3:2888:3888;2181
+    volumes:
+      - zkData2:/data
+      - zkCatalog2:/catalog
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  zookeeper-3:
+    image: zookeeper:latest
+    hostname: zookeeper-3
+    restart: unless-stopped
+    ports:
+      - "2183:2181"
+    environment:
+      ZOO_MY_ID: 3
+      ZOO_PORT: 2181
+      ZOO_SERVERS: server.1=zookeeper-1:2888:3888;2181 server.2=zookeeper-2:2888:3888;2181 server.3=zookeeper-3:2888:3888;2181
+    volumes:
+      - zkData3:/data
+      - zkCatalog3:/catalog
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+  kafka-1:
+    image: confluentinc/cp-kafka:7.5.0
+    hostname: kafka-1
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+  binance-producer:
+    image: python:3.11-slim
+    container_name: binance-producer
+    working_dir: /src
+    command: bash -c "pip install --no-cache-dir kafka-python requests && python producer.py"
+    environment:
+      KAFKA_BOOTSTRAP: kafka-1:9092
+      KAFKA_TOPIC: btc_eur
+      BINANCE_SYMBOL: BTCEUR
+      POLL_SECONDS: "10"
+    volumes:
+      - ./src:/src
+    depends_on:
+      - kafka-1
+  controller-1:
+    image: apachepinot/pinot:0.10.0
+    hostname: controller-1
+    restart: unless-stopped
+    volumes:
+      - pinotController1:/tmp/data/controller
+    ports:
+      - "9001:9001"
+    command: StartController -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -controllerPort 9001
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+
+  controller-2:
+    image: apachepinot/pinot:0.10.0
+    hostname: controller-2
+    restart: unless-stopped
+    volumes:
+      - pinotController2:/tmp/data/controller
+    ports:
+      - "9002:9002"
+    command: StartController -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -controllerPort 9002
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+      - controller-1
+
+  broker-1:
+    image: apachepinot/pinot:0.10.0
+    hostname: broker-1
+    restart: unless-stopped
+    ports:
+      - "7001:7001"
+    command: StartBroker -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -brokerPort 7001
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+      - controller-1
+      - controller-2
+
+  broker-2:
+    image: apachepinot/pinot:0.10.0
+    hostname: broker-2
+    restart: unless-stopped
+    ports:
+      - "7002:7002"
+    command: StartBroker -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -brokerPort 7002
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+      - controller-1
+      - controller-2
+
+  server-1:
+    image: apachepinot/pinot:0.10.0
+    hostname: server-1
+    restart: unless-stopped
+    volumes:
+      - pinotServer1:/tmp/data/server
+    ports:
+      - "8001:8001"
+      - "8011:8011"
+    command: StartServer -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -serverPort 8001 -serverAdminPort 8011
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+      - controller-1
+      - controller-2
+
+  server-2:
+    image: apachepinot/pinot:0.10.0
+    hostname: server-2
+    restart: unless-stopped
+    volumes:
+      - pinotServer2:/tmp/data/server
+    ports:
+      - "8002:8002"
+      - "8012:8012"
+    command: StartServer -zkAddress zookeeper-1:2181,zookeeper-2:2182,zookeeper-3:2183 -clusterName PinotCluster -serverPort 8002 -serverAdminPort 8012
+    depends_on:
+      - zookeeper-1
+      - zookeeper-2
+      - zookeeper-3
+      - controller-1
+      - controller-2
+
+volumes:
+  zkData1:
+  zkData2:
+  zkData3:
+  zkCatalog1:
+  zkCatalog2:
+  zkCatalog3:
+  pinotController1:
+  pinotController2:
+  pinotServer1:
+  pinotServer2:

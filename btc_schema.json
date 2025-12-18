@@ -1,0 +1,23 @@
+{
+  "schemaName": "btc",
+  "dimensionFieldSpecs": [
+    { "name": "symbol", "dataType": "STRING" }
+  ],
+  "metricFieldSpecs": [
+    { "name": "price", "dataType": "DOUBLE" },
+    { "name": "open", "dataType": "DOUBLE" },
+    { "name": "high", "dataType": "DOUBLE" },
+    { "name": "low", "dataType": "DOUBLE" },
+    { "name": "volume", "dataType": "DOUBLE" },
+    { "name": "quote_volume", "dataType": "DOUBLE" },
+    { "name": "count", "dataType": "INT" }
+  ],
+  "dateTimeFieldSpecs": [
+    {
+      "name": "ts",
+      "dataType": "LONG",
+      "format": "1:MILLISECONDS:EPOCH",
+      "granularity": "1:MILLISECONDS"
+    }
+  ]
+}
